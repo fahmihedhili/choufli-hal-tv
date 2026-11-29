@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { background:#000; height:100%; overflow:hidden; font-family:sans-serif; color:#f7efe3; }
+  #player { position:absolute; inset:0; width:100%; height:100%; }
+  #osd { position:absolute; left:0; right:0; bottom:0; padding:30px 56px 34px;
+         background:linear-gradient(transparent, rgba(0,0,0,.85)); transition:opacity .3s; pointer-events:none; }
+  #osd.hide { opacity:0; }
+  #title { font-size:30px; color:#f2b134; }
+  #row { display:flex; align-items:center; gap:22px; margin-top:16px; direction:ltr; }
+  #bar { flex:1; height:8px; background:rgba(255,255,255,.25); border-radius:4px; overflow:hidden; }
+  #fill { height:100%; width:0; background:#f2b134; }
+  #time { font-size:22px; min-width:170px; text-align:right; }
+  #state { font-size:26px; width:34px; text-align:center; }
+  #help { font-size:18px; color:#b7a993; margin-top:12px; direction:rtl; }
+  #toast { position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); font-size:44px;
+           background:rgba(0,0,0,.6); padding:16px 30px; border-radius:14px; opacity:0; transition:opacity .2s; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="toast"></div>
+<div id="osd">
+  <div id="title"></div>
+  <div id="row"><span id="state">▶</span><div id="bar"><div id="fill"></div></div><span id="time">0:00 / 0:00</span></div>
+  <div id="help">OK : تشغيل/إيقاف · ◀ ▶ : ±10 ث · ▼ : الحلقة التالية · ▲ : السابقة</div>
+</div>
+<script>
+const EPS = __EPISODES__;      // [{n, id}]
+const SEASON = "__SEASON__";
+let idx = __INDEX__;
+let player = null, osdTimer = null;
+
+function fmt(t) { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); }
+function setTitle() { document.getElementById("title").textContent = SEASON + " – الحلقة " + EPS[idx].n; }
+function showOsd() { const o = document.getElementById("osd"); o.classList.remove("hide");
+  clearTimeout(osdTimer); osdTimer = setTimeout(() => { if (player && player.getPlayerState && player.getPlayerState() === 1) o.classList.add("hide"); }, 3500); }
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("on");
+  clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 900); }
+
+function onYouTubeIframeAPIReady() {
+  setTitle();
+  player = new YT.Player("player", {
+    videoId: EPS[idx].id,
+    playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
+    events: {
+      onReady: e => { e.target.playVideo(); showOsd(); },
+      onStateChange: e => {
+        document.getElementById("state").textContent = e.data === 1 ? "❚❚" : "▶";
+        if (e.data === 0) go(1);           // fin : épisode suivant
+        showOsd();
+      },
+      onError: () => { toast("تعذّر تشغيل الحلقة"); }
+    }
+  });
+  setInterval(() => {
+    if (!player || !player.getDuration) return;
+    const d = player.getDuration(), c = player.getCurrentTime();
+    document.getElementById("fill").style.width = (d ? c / d * 100 : 0) + "%";
+    document.getElementById("time").textContent = fmt(c) + " / " + fmt(d);
+  }, 500);
+}
+
+function go(delta) {
+  const n = idx + delta;
+  if (n < 0 || n >= EPS.length) { toast(delta > 0 ? "آخر حلقة" : "أول حلقة"); return; }
+  idx = n; setTitle(); player.loadVideoById(EPS[idx].id); showOsd(); toast("الحلقة " + EPS[idx].n);
+  if (window.Android) Android.episode(idx);
+}
+
+// Appelé par le code Android pour chaque touche de la télécommande
+function key(k) {
+  if (!player || !player.getPlayerState) return;
+  if (k === "ok") { player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); }
+  else if (k === "play") player.playVideo();
+  else if (k === "pause") player.pauseVideo();
+  else if (k === "left") { player.seekTo(Math.max(0, player.getCurrentTime() - 10), true); toast("−10"); }
+  else if (k === "right") { player.seekTo(player.getCurrentTime() + 10, true); toast("+10"); }
+  else if (k === "rew") { player.seekTo(Math.max(0, player.getCurrentTime() - 60), true); toast("−60"); }
+  else if (k === "ff") { player.seekTo(player.getCurrentTime() + 60, true); toast("+60"); }
+  else if (k === "down" || k === "next") go(1);
+  else if (k === "up" || k === "prev") go(-1);
+  showOsd();
+}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

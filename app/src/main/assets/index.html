@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, user-scalable=no">
+<style>
+  :root { --bg:#14100c; --card:#2a221a; --accent:#f2b134; --text:#f7efe3; --muted:#b7a993; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { background:var(--bg); color:var(--text); font-family:sans-serif; overflow:hidden; height:100%; }
+  body { background:radial-gradient(ellipse at top, #3a2a18 0%, var(--bg) 60%); }
+  header { padding:36px 64px 12px; display:flex; align-items:baseline; gap:24px; }
+  h1 { font-size:46px; color:var(--accent); }
+  #crumb { font-size:28px; color:var(--muted); }
+  #view { padding:20px 64px 64px; height:calc(100% - 110px); overflow-y:auto; scroll-behavior:smooth; }
+  .grid { display:grid; gap:26px; }
+  .seasons { grid-template-columns:repeat(5, 1fr); margin-top:40px; }
+  .eps { grid-template-columns:repeat(5, 1fr); }
+  .card { background:var(--card); border-radius:14px; overflow:hidden; border:4px solid transparent;
+          transition:transform .12s, border-color .12s; outline:none; position:relative; }
+  .card.focus { border-color:var(--accent); transform:scale(1.07); box-shadow:0 10px 40px rgba(0,0,0,.6); z-index:2; }
+  .season { padding:46px 16px; text-align:center; }
+  .season .big { font-size:40px; font-weight:bold; }
+  .season .yr { font-size:26px; color:var(--muted); margin-top:10px; }
+  .season .cnt { font-size:20px; color:var(--muted); margin-top:6px; }
+  .thumb { width:100%; aspect-ratio:16/9; background:#000 center/cover no-repeat; display:block; }
+  .label { padding:10px 14px; font-size:24px; display:flex; justify-content:space-between; align-items:center; }
+  .seen { font-size:18px; color:#14100c; background:var(--accent); border-radius:6px; padding:2px 8px; }
+  .resume { margin-top:46px; display:flex; align-items:center; gap:28px; padding:18px; max-width:760px; }
+  .resume .thumb { width:300px; border-radius:8px; }
+  .resume .t1 { font-size:22px; color:var(--muted); }
+  .resume .t2 { font-size:32px; margin-top:8px; }
+  .hint { position:fixed; bottom:18px; left:64px; font-size:18px; color:var(--muted); direction:ltr; }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><div id="crumb"></div></header>
+<div id="view"></div>
+<div class="hint" id="hint"></div>
+<script src="data.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+let screen = "home", curSeason = 0, focused = null;
+$("#title").textContent = SERIES.title;
+
+function thumb(id) { return "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"; }
+function seenKey(s, n) { return s + "-" + n; }
+
+function setFocus(el) {
+  if (!el) return;
+  if (focused) focused.classList.remove("focus");
+  focused = el; el.classList.add("focus");
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function renderHome(focusIdx) {
+  screen = "home"; $("#crumb").textContent = "";
+  $("#hint").textContent = "";
+  const v = $("#view"); v.innerHTML = "";
+  const last = store.get("last", null);
+  if (last && SERIES.seasons[last.s]) {
+    const sea = SERIES.seasons[last.s];
+    const r = document.createElement("div");
+    r.className = "card resume"; r.dataset.kind = "resume";
+    r.innerHTML = '<span class="thumb" style="background-image:url(' + thumb(last.id) + ')"></span>' +
+      '<div><div class="t1">متابعة المشاهدة</div><div class="t2">' + sea.name + ' – الحلقة ' + last.n + '</div></div>';
+    r.onclick = () => openSeason(last.s, last.n);
+    v.appendChild(r);
+  }
+  const g = document.createElement("div"); g.className = "grid seasons";
+  SERIES.seasons.forEach((s, i) => {
+    const c = document.createElement("div"); c.className = "card season";
+    c.innerHTML = '<div class="big">' + s.name + '</div><div class="yr">' + s.year + '</div><div class="cnt">' + s.episodes.length + ' حلقة</div>';
+    c.onclick = () => openSeason(i);
+    g.appendChild(c);
+  });
+  v.appendChild(g);
+  setFocus(focusIdx != null ? g.children[focusIdx] : (v.querySelector(".resume") || g.children[0]));
+}
+
+function openSeason(i, focusN) {
+  screen = "season"; curSeason = i;
+  const s = SERIES.seasons[i];
+  $("#crumb").textContent = s.name + " (" + s.year + ")";
+  $("#hint").textContent = "";
+  const seen = store.get("seen", {});
+  const last = store.get("last", null);
+  if (focusN == null && last && last.s === i) focusN = last.n;
+  const v = $("#view"); v.innerHTML = ""; v.scrollTop = 0;
+  const g = document.createElement("div"); g.className = "grid eps";
+  let toFocus = null;
+  s.episodes.forEach((e, idx) => {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = '<span class="thumb" style="background-image:url(' + thumb(e.id) + ')"></span>' +
+      '<div class="label"><span>الحلقة ' + e.n + '</span>' + (seen[seenKey(i, e.n)] ? '<span class="seen">✓ شوهدت</span>' : '') + '</div>';
+    c.onclick = () => play(i, idx);
+    g.appendChild(c);
+    if (e.n === focusN) toFocus = c;
+  });
+  v.appendChild(g);
+  setFocus(toFocus || g.children[0]);
+}
+
+function markSeen(si, idx) {
+  const e = SERIES.seasons[si].episodes[idx];
+  const seen = store.get("seen", {}); seen[seenKey(si, e.n)] = 1; store.set("seen", seen);
+  store.set("last", { s: si, n: e.n, id: e.id });
+}
+
+function play(si, idx) {
+  const s = SERIES.seasons[si];
+  markSeen(si, idx);
+  const eps = JSON.stringify(s.episodes.map(e => ({ n: e.n, id: e.id })));
+  if (window.Android) Android.play(si, s.name, eps, idx);
+  else window.open("https://www.youtube.com/watch?v=" + s.episodes[idx].id);
+  setTimeout(() => { if (screen === "season" && curSeason === si) openSeason(si, s.episodes[idx].n); }, 300);
+}
+
+// Appelé au retour du lecteur si on est passé à d'autres épisodes
+function watched(si, idx) {
+  markSeen(si, idx);
+  if (screen === "season" && curSeason === si) openSeason(si, SERIES.seasons[si].episodes[idx].n);
+}
+
+// Navigation spatiale : choisit la carte la plus proche dans la direction de la flèche
+function move(dir) {
+  const cards = [...document.querySelectorAll(".card")];
+  if (!focused) { setFocus(cards[0]); return; }
+  const a = focused.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, bestScore = Infinity;
+  cards.forEach(c => {
+    if (c === focused) return;
+    const b = c.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const dx = bx - ax, dy = by - ay;
+    let main, cross;
+    if (dir === "left")  { if (dx >= -5) return; main = -dx; cross = Math.abs(dy); }
+    if (dir === "right") { if (dx <= 5) return;  main = dx;  cross = Math.abs(dy); }
+    if (dir === "up")    { if (dy >= -5) return; main = -dy; cross = Math.abs(dx); }
+    if (dir === "down")  { if (dy <= 5) return;  main = dy;  cross = Math.abs(dx); }
+    const score = main + cross * 3;
+    if (score < bestScore) { bestScore = score; best = c; }
+  });
+  if (best) setFocus(best);
+}
+
+// Appelé par le bouton Retour de la télécommande. Renvoie true si géré.
+function goBack() {
+  if (screen === "season") { renderHome(curSeason); return true; }
+  return false;
+}
+
+document.addEventListener("keydown", ev => {
+  const k = ev.key, c = ev.keyCode;
+  if (k === "ArrowLeft" || c === 37) move("left");
+  else if (k === "ArrowRight" || c === 39) move("right");
+  else if (k === "ArrowUp" || c === 38) move("up");
+  else if (k === "ArrowDown" || c === 40) move("down");
+  else if (k === "Enter" || c === 13 || c === 23) { if (focused) focused.click(); }
+  else if (k === "Backspace" || k === "Escape") { goBack(); }
+  else return;
+  ev.preventDefault();
+});
+document.addEventListener("click", ev => {
+  const c = ev.target.closest && ev.target.closest(".card");
+  if (c && c !== focused) setFocus(c);
+}, true);
+
+renderHome();
+</script>
+</body>
+</html>
