@@ -1,14 +1,67 @@
 {
   "series": [
     {
-      "title": "مسلسل شوفلي حل",
+      "title": "Loutil",
       "image": "",
       "seasons": [
-        { "name": "الموسم 1", "year": "2005", "playlist": "PLJ42SUYk3_Q8dUWcl-f1M5kf_KhwQAhNY" },
-        { "name": "الموسم 2", "year": "2006", "playlist": "PLJ42SUYk3_Q_2aTOKeMhkDhfR-il5S8Cn" },
-        { "name": "الموسم 3", "year": "2007", "playlist": "PLJ42SUYk3_Q8RgjOKZB9t1KJHmRDio6u3" },
-        { "name": "الموسم 4", "year": "2008", "playlist": "PLJ42SUYk3_Q_n8dmyc_2QOwiP5sN2ax6D" },
-        { "name": "الموسم 5", "year": "2009", "playlist": "PLJ42SUYk3_Q-fUq2C2-_82RcQ1-I9UPd7" }
+        {
+          "name": "الموسم 1",
+          "year": "",
+          "playlist": "PLtKHe7Z2QnnGsOvf805SBCqmYDEbvgSGz"
+        }
+      ]
+    },
+    {
+      "title": "عند عزيز",
+      "image": "",
+      "seasons": [
+        {
+          "name": "الموسم 1",
+          "year": "",
+          "playlist": "PLGZlPWF_r3PI"
+        }
+      ]
+    },
+    {
+      "title": "بوليس",
+      "image": "",
+      "seasons": [
+        {
+          "name": "الموسم 2",
+          "year": "",
+          "playlist": "PLTGtCMX0-RuINRHGwGgO_Em3_lzstnx2N"
+        }
+      ]
+    },
+    {
+      "title": "شوفلي حل",
+      "image": "",
+      "seasons": [
+        {
+          "name": "الموسم 1",
+          "year": "2005",
+          "playlist": "PLtKHe7Z2QnnH8hjtv4Ehv4x00ZDIhifUr"
+        },
+        {
+          "name": "الموسم 2",
+          "year": "2006",
+          "playlist": "PLtKHe7Z2QnnGstKc69LrO3xZwdN0LKhYR"
+        },
+        {
+          "name": "الموسم 3",
+          "year": "2007",
+          "playlist": "PLtKHe7Z2QnnFi-AOO638jza_yYGzef663"
+        },
+        {
+          "name": "الموسم 4",
+          "year": "2008",
+          "playlist": "PLJ42SUYk3_Q_n8dmyc_2QOwiP5sN2ax6D"
+        },
+        {
+          "name": "الموسم 5",
+          "year": "2009",
+          "playlist": "PLtKHe7Z2QnnFIqdlGYw5_xYpQpiPooQeg"
+        }
       ]
     }
   ]
