@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion des séries – TV</title>
+<style>
+  :root { --bg:#f6f1ea; --card:#fff; --ink:#2b2118; --muted:#8a7b69; --accent:#c9861a; --line:#e6dccd; --danger:#b8412e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { background:#1d150d; color:#f7efe3; padding:18px 32px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:20px; color:#f2b134; flex:1; }
+  main { max-width:1000px; margin:0 auto; padding:24px 20px 80px; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); padding:8px 14px; border-radius:8px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  header button { background:#2e2216; color:#f7efe3; border-color:#4a3720; }
+  header button.primary { background:#f2b134; color:#1d150d; border-color:#f2b134; }
+  button.icon { padding:6px 10px; }
+  button.danger { color:var(--danger); }
+  .serie { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-bottom:18px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .serie > .row:first-child { margin-bottom:12px; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fffdf9; min-width:0; }
+  input:focus { outline:2px solid #f2b13466; border-color:var(--accent); }
+  input.title { font-size:18px; font-weight:600; flex:1; min-width:220px; }
+  input.rtl { direction:rtl; }
+  .lbl { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; }
+  th { text-align:left; font-size:12px; color:var(--muted); font-weight:600; padding:6px 6px; border-bottom:1px solid var(--line); }
+  td { padding:6px; border-bottom:1px solid #f1ebe1; vertical-align:middle; }
+  td input { width:100%; }
+  td.num { width:34px; color:var(--muted); text-align:center; }
+  td.yr { width:90px; }
+  td.act { width:150px; white-space:nowrap; text-align:right; }
+  .bad { border-color:var(--danger) !important; background:#fff4f1; }
+  .ok { color:#3c8a3c; font-size:13px; }
+  .err { color:var(--danger); font-size:13px; }
+  .empty { text-align:center; color:var(--muted); padding:60px 0; }
+  .help { background:#fff8e8; border:1px solid #f0dfb6; border-radius:12px; padding:14px 18px; margin-bottom:22px; }
+  .help ol { margin:6px 0 0 18px; padding:0; }
+  .toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#1d150d; color:#fff; padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; }
+  .thumbprev { width:64px; height:40px; border-radius:6px; background:#ddd center/cover; flex:none; }
+  details { margin-top:8px; }
+  summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  .add-season { margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📺 Mes séries – gestion</h1>
+  <button id="btnGithub">⬇ Charger depuis GitHub</button>
+  <button id="btnOpen">📂 Ouvrir un fichier</button>
+  <button id="btnSave">💾 Télécharger series.json</button>
+  <button id="btnPublish" class="primary">🚀 Publier sur GitHub</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+</header>
+<main>
+  <div class="help">
+    <b>Comment ça marche</b>
+    <ol>
+      <li>Ajoutez une série, puis ses saisons : collez pour chaque saison le lien de la playlist YouTube.</li>
+      <li>Cliquez sur <b>Publier sur GitHub</b> : la liste est copiée et la page GitHub s'ouvre. Effacez le texte, collez (Ctrl+V), puis <b>Commit changes</b>.</li>
+      <li>Sur la box, fermez et rouvrez l'appli (après 1 à 5 minutes) : les nouvelles séries apparaissent. Les épisodes sont rangés automatiquement.</li>
+    </ol>
+  </div>
+  <div id="list"></div>
+  <button id="btnAddSerie" class="primary">＋ Ajouter une série</button>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const GITHUB_USER = "fahmihedhili", GITHUB_REPO = "choufli-hal-tv", GITHUB_BRANCH = "main";
+const RAW_URL = "https://raw.githubusercontent.com/" + GITHUB_USER + "/" + GITHUB_REPO + "/" + GITHUB_BRANCH + "/series.json";
+const EDIT_URL = "https://github.com/" + GITHUB_USER + "/" + GITHUB_REPO + "/edit/" + GITHUB_BRANCH + "/series.json";
+
+let data = load() || { series: [] };
+
+function load() { try { return JSON.parse(localStorage.getItem("series-admin")); } catch (e) { return null; } }
+function persist() { try { localStorage.setItem("series-admin", JSON.stringify(data)); } catch (e) {} }
+function toast(t) { const e = document.getElementById("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2200); }
+function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function plId(v) { v = String(v || "").trim(); const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/); return m ? m[1] : v; }
+function validPl(v) { return /^(PL|UU|OL|FL|RD)[A-Za-z0-9_-]{10,}$/.test(plId(v)); }
+
+function clean() {
+  return { series: data.series.map(s => ({
+    title: (s.title || "").trim(), image: (s.image || "").trim(),
+    seasons: (s.seasons || []).filter(x => plId(x.playlist)).map(x => ({ name: (x.name || "").trim(), year: (x.year || "").trim(), playlist: plId(x.playlist) }))
+  })).filter(s => s.title) };
+}
+function json() { return JSON.stringify(clean(), null, 2); }
+
+function render() {
+  persist();
+  const L = document.getElementById("list"); L.innerHTML = "";
+  if (!data.series.length) { L.innerHTML = '<div class="empty">Aucune série pour l\'instant.<br>Cliquez sur « Ajouter une série » ou « Charger depuis GitHub ».</div>'; return; }
+  data.series.forEach((s, i) => {
+    const box = document.createElement("div"); box.className = "serie";
+    box.innerHTML =
+      '<div class="row">' +
+        '<input class="title rtl" placeholder="Nom de la série (ex : مسلسل شوفلي حل)" value="' + esc(s.title) + '" data-f="title">' +
+        '<button class="icon" data-a="up" title="Monter">▲</button><button class="icon" data-a="down" title="Descendre">▼</button>' +
+        '<button class="icon danger" data-a="del">🗑 Supprimer</button>' +
+      '</div>' +
+      '<details' + (s.image ? ' open' : '') + '><summary>Image de la série (facultatif)</summary>' +
+        '<div class="row" style="margin-top:8px"><input style="flex:1" placeholder="Lien d\'une image (https://…jpg) – sinon le nom est affiché" value="' + esc(s.image) + '" data-f="image"></div></details>' +
+      '<table><thead><tr><th></th><th>Saison</th><th>Année</th><th>Lien de la playlist YouTube</th><th></th></tr></thead><tbody></tbody></table>' +
+      '<button class="add-season" data-a="addSeason">＋ Ajouter une saison</button>';
+    const tb = box.querySelector("tbody");
+    (s.seasons || []).forEach((se, k) => {
+      const tr = document.createElement("tr");
+      const ok = validPl(se.playlist), empty = !String(se.playlist || "").trim();
+      tr.innerHTML =
+        '<td class="num">' + (k + 1) + '</td>' +
+        '<td><input class="rtl" value="' + esc(se.name) + '" data-s="name" placeholder="الموسم ' + (k + 1) + '"></td>' +
+        '<td class="yr"><input value="' + esc(se.year) + '" data-s="year" placeholder="2005"></td>' +
+        '<td><input class="' + (ok || empty ? "" : "bad") + '" value="' + esc(se.playlist) + '" data-s="playlist" placeholder="https://www.youtube.com/playlist?list=…">' +
+          (empty ? '' : ok ? '<div class="ok">✓ Playlist ' + esc(plId(se.playlist)) + '</div>' : '<div class="err">Lien de playlist non reconnu</div>') + '</td>' +
+        '<td class="act">' + (ok ? '<button class="icon" data-sa="open" title="Ouvrir sur YouTube">▶</button>' : '') +
+          '<button class="icon" data-sa="up">▲</button><button class="icon" data-sa="down">▼</button><button class="icon danger" data-sa="del">✕</button></td>';
+      tr.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => { se[inp.dataset.s] = inp.value; if (inp.dataset.s === "playlist") { se.playlist = plId(inp.value); render(); } else persist(); }));
+      tr.querySelectorAll("button").forEach(b => b.onclick = () => {
+        const a = b.dataset.sa, arr = s.seasons;
+        if (a === "open") window.open("https://www.youtube.com/playlist?list=" + plId(se.playlist), "_blank");
+        if (a === "up" && k > 0) [arr[k - 1], arr[k]] = [arr[k], arr[k - 1]];
+        if (a === "down" && k < arr.length - 1) [arr[k + 1], arr[k]] = [arr[k], arr[k + 1]];
+        if (a === "del" && confirm("Supprimer cette saison ?")) arr.splice(k, 1);
+        if (a !== "open") render();
+      });
+      tb.appendChild(tr);
+    });
+    box.querySelectorAll("input[data-f]").forEach(inp => inp.addEventListener("change", () => { s[inp.dataset.f] = inp.value; persist(); }));
+    box.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => {
+      const a = b.dataset.a, arr = data.series;
+      if (a === "up" && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+      if (a === "down" && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+      if (a === "del" && confirm("Supprimer la série « " + (s.title || "sans nom") + " » ?")) arr.splice(i, 1);
+      if (a === "addSeason") { s.seasons = s.seasons || []; s.seasons.push({ name: "الموسم " + (s.seasons.length + 1), year: "", playlist: "" }); }
+      render();
+      if (a === "addSeason") { const ins = document.querySelectorAll(".serie")[i].querySelectorAll('input[data-s="playlist"]'); ins[ins.length - 1].focus(); }
+    });
+    L.appendChild(box);
+  });
+}
+
+document.getElementById("btnAddSerie").onclick = () => {
+  data.series.push({ title: "", image: "", seasons: [{ name: "الموسم 1", year: "", playlist: "" }] });
+  render();
+  const t = document.querySelectorAll(".serie input.title"); t[t.length - 1].focus();
+};
+document.getElementById("btnGithub").onclick = async () => {
+  if (data.series.length && !confirm("Remplacer la liste actuelle par celle publiée sur GitHub ?")) return;
+  try {
+    const r = await fetch(RAW_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json(); data.series = data.series || []; render(); toast("Liste chargée depuis GitHub ✓");
+  } catch (e) { alert("Impossible de charger depuis GitHub (" + e.message + ").\nLe fichier series.json existe-t-il dans le dépôt ?"); }
+};
+document.getElementById("btnOpen").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  f.text().then(t => { data = JSON.parse(t); data.series = data.series || []; render(); toast("Fichier ouvert ✓"); })
+         .catch(() => alert("Ce fichier n'est pas un series.json valide."));
+  ev.target.value = "";
+};
+document.getElementById("btnSave").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json()], { type: "application/json" }));
+  a.download = "series.json"; a.click(); toast("series.json téléchargé ✓");
+};
+document.getElementById("btnPublish").onclick = async () => {
+  const bad = data.series.some(s => (s.seasons || []).some(x => String(x.playlist || "").trim() && !validPl(x.playlist)));
+  if (bad && !confirm("Certains liens de playlist ne sont pas reconnus et seront quand même publiés. Continuer ?")) return;
+  const txt = json();
+  try { await navigator.clipboard.writeText(txt); }
+  catch (e) { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Liste copiée ✓ – collez-la dans GitHub");
+  setTimeout(() => window.open(EDIT_URL, "_blank"), 600);
+};
+render();
+</script>
+</body>
+</html>

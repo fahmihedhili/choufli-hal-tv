@@ -29,146 +29,23 @@
   .resume .thumb { width:300px; border-radius:8px; }
   .resume .t1 { font-size:22px; color:var(--muted); }
   .resume .t2 { font-size:32px; margin-top:8px; }
+  .series { grid-template-columns:repeat(4, 1fr); margin-top:34px; }
+  .serie .thumb { aspect-ratio:16/10; }
+  .serie .label { font-size:28px; font-weight:bold; padding:16px; }
+  .serie .ph { display:flex; align-items:center; justify-content:center; font-size:38px; color:var(--accent);
+               background:linear-gradient(135deg,#4a3418,#1d150d); text-align:center; padding:20px; }
+  .msg { font-size:30px; color:var(--muted); margin-top:80px; text-align:center; }
+  .spin { display:inline-block; width:34px; height:34px; border:4px solid #555; border-top-color:var(--accent);
+          border-radius:50%; animation:sp 1s linear infinite; vertical-align:middle; margin-left:14px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .label .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .hint { position:fixed; bottom:18px; left:64px; font-size:18px; color:var(--muted); direction:ltr; }
 </style>
 </head>
 <body>
-<header><h1 id="title"></h1><div id="crumb"></div></header>
+<header><h1 id="title">مسلسلاتي</h1><div id="crumb"></div></header>
 <div id="view"></div>
 <div class="hint" id="hint"></div>
-<script src="data.js"></script>
-<script>
-const $ = s => document.querySelector(s);
-const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-};
-let screen = "home", curSeason = 0, focused = null;
-$("#title").textContent = SERIES.title;
-
-function thumb(id) { return "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"; }
-function seenKey(s, n) { return s + "-" + n; }
-
-function setFocus(el) {
-  if (!el) return;
-  if (focused) focused.classList.remove("focus");
-  focused = el; el.classList.add("focus");
-  el.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
-function renderHome(focusIdx) {
-  screen = "home"; $("#crumb").textContent = "";
-  $("#hint").textContent = "";
-  const v = $("#view"); v.innerHTML = "";
-  const last = store.get("last", null);
-  if (last && SERIES.seasons[last.s]) {
-    const sea = SERIES.seasons[last.s];
-    const r = document.createElement("div");
-    r.className = "card resume"; r.dataset.kind = "resume";
-    r.innerHTML = '<span class="thumb" style="background-image:url(' + thumb(last.id) + ')"></span>' +
-      '<div><div class="t1">متابعة المشاهدة</div><div class="t2">' + sea.name + ' – الحلقة ' + last.n + '</div></div>';
-    r.onclick = () => openSeason(last.s, last.n);
-    v.appendChild(r);
-  }
-  const g = document.createElement("div"); g.className = "grid seasons";
-  SERIES.seasons.forEach((s, i) => {
-    const c = document.createElement("div"); c.className = "card season";
-    c.innerHTML = '<div class="big">' + s.name + '</div><div class="yr">' + s.year + '</div><div class="cnt">' + s.episodes.length + ' حلقة</div>';
-    c.onclick = () => openSeason(i);
-    g.appendChild(c);
-  });
-  v.appendChild(g);
-  setFocus(focusIdx != null ? g.children[focusIdx] : (v.querySelector(".resume") || g.children[0]));
-}
-
-function openSeason(i, focusN) {
-  screen = "season"; curSeason = i;
-  const s = SERIES.seasons[i];
-  $("#crumb").textContent = s.name + " (" + s.year + ")";
-  $("#hint").textContent = "";
-  const seen = store.get("seen", {});
-  const last = store.get("last", null);
-  if (focusN == null && last && last.s === i) focusN = last.n;
-  const v = $("#view"); v.innerHTML = ""; v.scrollTop = 0;
-  const g = document.createElement("div"); g.className = "grid eps";
-  let toFocus = null;
-  s.episodes.forEach((e, idx) => {
-    const c = document.createElement("div"); c.className = "card";
-    c.innerHTML = '<span class="thumb" style="background-image:url(' + thumb(e.id) + ')"></span>' +
-      '<div class="label"><span>الحلقة ' + e.n + '</span>' + (seen[seenKey(i, e.n)] ? '<span class="seen">✓ شوهدت</span>' : '') + '</div>';
-    c.onclick = () => play(i, idx);
-    g.appendChild(c);
-    if (e.n === focusN) toFocus = c;
-  });
-  v.appendChild(g);
-  setFocus(toFocus || g.children[0]);
-}
-
-function markSeen(si, idx) {
-  const e = SERIES.seasons[si].episodes[idx];
-  const seen = store.get("seen", {}); seen[seenKey(si, e.n)] = 1; store.set("seen", seen);
-  store.set("last", { s: si, n: e.n, id: e.id });
-}
-
-function play(si, idx) {
-  const s = SERIES.seasons[si];
-  markSeen(si, idx);
-  const eps = JSON.stringify(s.episodes.map(e => ({ n: e.n, id: e.id })));
-  if (window.Android) Android.play(si, s.name, eps, idx);
-  else window.open("https://www.youtube.com/watch?v=" + s.episodes[idx].id);
-  setTimeout(() => { if (screen === "season" && curSeason === si) openSeason(si, s.episodes[idx].n); }, 300);
-}
-
-// Appelé au retour du lecteur si on est passé à d'autres épisodes
-function watched(si, idx) {
-  markSeen(si, idx);
-  if (screen === "season" && curSeason === si) openSeason(si, SERIES.seasons[si].episodes[idx].n);
-}
-
-// Navigation spatiale : choisit la carte la plus proche dans la direction de la flèche
-function move(dir) {
-  const cards = [...document.querySelectorAll(".card")];
-  if (!focused) { setFocus(cards[0]); return; }
-  const a = focused.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-  let best = null, bestScore = Infinity;
-  cards.forEach(c => {
-    if (c === focused) return;
-    const b = c.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
-    const dx = bx - ax, dy = by - ay;
-    let main, cross;
-    if (dir === "left")  { if (dx >= -5) return; main = -dx; cross = Math.abs(dy); }
-    if (dir === "right") { if (dx <= 5) return;  main = dx;  cross = Math.abs(dy); }
-    if (dir === "up")    { if (dy >= -5) return; main = -dy; cross = Math.abs(dx); }
-    if (dir === "down")  { if (dy <= 5) return;  main = dy;  cross = Math.abs(dx); }
-    const score = main + cross * 3;
-    if (score < bestScore) { bestScore = score; best = c; }
-  });
-  if (best) setFocus(best);
-}
-
-// Appelé par le bouton Retour de la télécommande. Renvoie true si géré.
-function goBack() {
-  if (screen === "season") { renderHome(curSeason); return true; }
-  return false;
-}
-
-document.addEventListener("keydown", ev => {
-  const k = ev.key, c = ev.keyCode;
-  if (k === "ArrowLeft" || c === 37) move("left");
-  else if (k === "ArrowRight" || c === 39) move("right");
-  else if (k === "ArrowUp" || c === 38) move("up");
-  else if (k === "ArrowDown" || c === 40) move("down");
-  else if (k === "Enter" || c === 13 || c === 23) { if (focused) focused.click(); }
-  else if (k === "Backspace" || k === "Escape") { goBack(); }
-  else return;
-  ev.preventDefault();
-});
-document.addEventListener("click", ev => {
-  const c = ev.target.closest && ev.target.closest(".card");
-  if (c && c !== focused) setFocus(c);
-}, true);
-
-renderHome();
-</script>
+<script src="app.js"></script>
 </body>
 </html>
